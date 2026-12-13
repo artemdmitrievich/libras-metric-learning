@@ -26,5 +26,5 @@ with (
     writer.writerow([header[i] for i in columns])
 
     for row in reader:
-        if row[0] in ("minds", "ufop"):
+        if row[0] == "ufop":
             writer.writerow([row[i] for i in columns])
