@@ -31,6 +31,8 @@ Dataset *create_dataset(size_t capacity) {
     dataset->gestures = gestures;
     dataset->size = 0;
     dataset->capacity = capacity;
+    dataset->class_names = NULL;
+    dataset->class_count = 0;
 
     return dataset;
 }
@@ -92,6 +94,11 @@ void free_dataset(Dataset *dataset) {
         free(dataset->gestures[i].frames);
     }
 
+    for (size_t i = 0; i < dataset->class_count; i++) {
+        free(dataset->class_names[i]);
+    }
+    free(dataset->class_names);
+
     free(dataset->gestures);
     free(dataset);
 }
@@ -149,6 +156,75 @@ static int compare_frames(const void *a, const void *b) {
     return (first->frame_id > second->frame_id) - (first->frame_id < second->frame_id);
 }
 
+static int compare_gestures(const void *a, const void *b) {
+    const Gesture *first = a;
+    const Gesture *second = b;
+    return strcmp(first->gesture_id, second->gesture_id);
+}
+
+static int compare_classes(const void *a, const void *b) {
+    char *const *first = a;
+    char *const *second = b;
+    return strcmp(*first, *second);
+}
+
+static int find_class(const Dataset *dataset, const char *name) {
+    for (size_t i = 0; i < dataset->class_count; i++) {
+        if (strcmp(dataset->class_names[i], name) == 0) {
+            return (int)i;
+        }
+    }
+    return -1;
+}
+
+static int read_classes(Dataset *dataset, FILE *input) {
+    char line[16 * 1024];
+    if (fgets(line, sizeof(line), input) == NULL) {
+        return -1;
+    }
+
+    while (fgets(line, sizeof(line), input)) {
+        if (line[strspn(line, " \t\r\n")] == '\0') {
+            continue;
+        }
+
+        char *name = strchr(line, ',');
+        if (name == NULL) {
+            return -1;
+        }
+        name++;
+        char *end = strchr(name, ',');
+        if (end == NULL || end == name) {
+            return -1;
+        }
+        *end = '\0';
+
+        if (find_class(dataset, name) != -1) {
+            continue;
+        }
+
+        size_t count = dataset->class_count;
+        char **names = realloc(dataset->class_names, (count + 1) * sizeof(char *));
+        if (names == NULL) {
+            return -1;
+        }
+        dataset->class_names = names;
+        names[count] = copy_string(name);
+        if (names[count] == NULL) {
+            return -1;
+        }
+        dataset->class_count++;
+    }
+
+    if (ferror(input)) {
+        return -1;
+    }
+    if (dataset->class_count > 1) {
+        qsort(dataset->class_names, dataset->class_count, sizeof(char *), compare_classes);
+    }
+    return 0;
+}
+
 int read_dataset(Dataset *dataset, const char *path) {
     FILE *input = fopen(path, "r");
     if (input == NULL) {
@@ -158,7 +234,14 @@ int read_dataset(Dataset *dataset, const char *path) {
     char line[16 * 1024];
     int result = -1;
 
-    fgets(line, sizeof(line), input);
+    if (read_classes(dataset, input) != 0) {
+        goto finish;
+    }
+
+    rewind(input);
+    if (fgets(line, sizeof(line), input) == NULL) {
+        goto finish;
+    }
 
     while (fgets(line, sizeof(line), input)) {
         if (line[strspn(line, " \t\r\n")] == '\0') {
@@ -192,7 +275,10 @@ int read_dataset(Dataset *dataset, const char *path) {
 
         if (gesture == NULL) {
             Gesture new_gesture = {0};
-            new_gesture.class_id = atoi(fields[1] + 6) - 1;
+            new_gesture.class_id = find_class(dataset, fields[1]);
+            if (new_gesture.class_id == -1) {
+                goto finish;
+            }
             new_gesture.gesture_id = copy_string(fields[2]);
             new_gesture.signer_id = copy_string(fields[4]);
 
@@ -239,6 +325,10 @@ int read_dataset(Dataset *dataset, const char *path) {
         if (append_frame(gesture, &frame) != 0) {
             goto finish;
         }
+    }
+
+    if (dataset->size > 1) {
+        qsort(dataset->gestures, dataset->size, sizeof(Gesture), compare_gestures);
     }
 
     for (size_t i = 0; i < dataset->size; i++) {

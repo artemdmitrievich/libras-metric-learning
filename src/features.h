@@ -56,12 +56,14 @@ typedef struct Dataset {
     Gesture *gestures;
     size_t size;
     size_t capacity;
+    char **class_names;
+    size_t class_count;
 } Dataset;
 
 
 struct Dataset *create_dataset(size_t capacity);
 int append_dataset(struct Dataset *dataset, const struct Gesture *gesture);
-void free_datset(Dataset *dataset);
+void free_dataset(Dataset *dataset);
 int read_dataset(Dataset *dataset, const char *path);
 
 int gesture_extract_features(

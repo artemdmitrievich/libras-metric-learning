@@ -81,3 +81,25 @@ int knn_predict(const double *train, const int *labels, size_t train_size,
     free(neighbors);
     return 0;
 }
+
+int knn_predict_dataset(const double *train, const int *labels,
+    size_t train_size, size_t dimension, const double *queries,
+    size_t query_count, size_t k, int *predictions) {
+
+    if (query_count == 0) {
+        return 0;
+    }
+    if (queries == NULL || predictions == NULL) {
+        return -1;
+    }
+
+    for (size_t i = 0; i < query_count; i++) {
+        const double *query = queries + i * dimension;
+        int result = knn_predict(train, labels, train_size, dimension,
+                                 query, k, &predictions[i]);
+        if (result != 0) {
+            return -1;
+        }
+    }
+    return 0;
+}
