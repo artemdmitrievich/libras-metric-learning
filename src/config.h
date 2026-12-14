@@ -1,0 +1,18 @@
+#ifndef CONFIG_H
+#define CONFIG_H
+
+enum {
+    GRID_SIZE = 48,
+    HARMONIC_COUNT = 3,
+    MAX_INTERPOLATION_GAP = 6,
+
+    METRIC_RANK = 128,
+    K_NEIGHBORS = 3,
+    EPOCH_COUNT = 1536,
+    BATCH_SIZE = 48,
+    RANDOM_SEED = 42
+};
+
+#define LEARNING_RATE 0.0002
+
+#endif
