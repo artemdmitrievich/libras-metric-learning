@@ -348,7 +348,7 @@ finish:
 }
 
 static double distance_xy(const Point2 *a, const Point2 *b) {
-    double dx = a->x - b->y;
+    double dx = a->x - b->x;
     double dy = a->y - b->y;
 
     return sqrt(dx * dx + dy * dy);
@@ -547,12 +547,42 @@ static void interpolate_hand(
     }
 }
 
-fourier_transform(
-    signal,
-    grid_size,
-    harmonic_count,
-    features
-);
+int fourier_transform(
+    const double signal[][CHANNEL_COUNT],
+    size_t grid_size,
+    size_t harmonic_count,
+    double *features
+) {
+    if (signal == NULL || features == NULL || grid_size == 0) {
+        return -1;
+    }
+
+    for (size_t i = 0; i < CHANNEL_COUNT; i++) {
+        double mean = 0;
+        for (size_t j = 0; j < grid_size; j++) {
+            mean += signal[j][i];
+        }
+        features[i] = mean / grid_size;
+
+        for (size_t harm = 1; harm <= harmonic_count; harm++) {
+            double real = 0;
+            double imag = 0;
+
+            const double pi = acos(-1.0);
+
+            for (size_t j = 0; j < grid_size; j++) {
+                real += signal[j][i] * cos(2 * pi * harm * j / grid_size);
+                imag += signal[j][i] * -1 * sin(2 * pi * harm * j / grid_size);
+            }
+            real = sqrt(2) * real / grid_size;
+            imag = sqrt(2) * imag / grid_size;
+            features[i + CHANNEL_COUNT * harm] = real;
+            features[i + CHANNEL_COUNT * (harm + harmonic_count)] = imag;
+        }
+    }
+
+    return 0;
+}
 
 int gesture_extract_features(
     const Gesture *gesture,
@@ -600,12 +630,10 @@ int gesture_extract_features(
         );
     }
 
-    fourier_transform(
+    return fourier_transform(
         signal,
         grid_size,
         harmonic_count,
         features
     );
-
-    return 0;
 }
