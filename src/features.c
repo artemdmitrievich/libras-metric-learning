@@ -347,9 +347,9 @@ finish:
     return result;
 }
 
-static double distance_xy(const double *a, const double *b) {
-    double dx = a[0] - b[0];
-    double dy = a[1] - b[1];
+static double distance_xy(const Point2 *a, const Point2 *b) {
+    double dx = a->x - b->y;
+    double dy = a->y - b->y;
 
     return sqrt(dx * dx + dy * dy);
 }
