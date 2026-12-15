@@ -3,6 +3,13 @@
 
 #include <stddef.h>
 
+typedef struct SampleCandidates {
+    size_t *positives;
+    size_t positive_count;
+    size_t *negatives;
+    size_t negative_count;
+} SampleCandidates;
+
 double *init_matrix(size_t rows, size_t columns, unsigned int seed);
 
 int apply_matrix(
