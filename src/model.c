@@ -1,5 +1,9 @@
 #include "model.h"
+#include "metric.h"
+#include "knn.h"
+
 #include <math.h>
+#include <stdlib.h>
 
 int fit_standardization(const double *train, size_t train_size, size_t dimension,
                         double *center, double *scale) {
@@ -49,4 +53,28 @@ int apply_standardization(const double *data, size_t count, size_t dimension,
         }
     }
     return 0;
+}
+void free_model(Model *model) {
+    if (model == NULL) {
+        return;
+    }
+
+    free(model->matrix);
+    free(model->train);
+}
+
+int train_model(Model *model, const double *train, const int *labels,
+    const int *signer_ids, size_t train_size) {
+
+    if (model == NULL || train == NULL || labels == NULL ||
+        signer_ids == NULL || train_size == 0) {
+        return -1;
+    }
+
+    int result = -1;
+
+    double *train_std = malloc(train_size * FEATURE_COUNT * sizeof(double));
+    if (train_std == NULL) {
+        return -1;
+    }
 }
