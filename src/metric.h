@@ -22,16 +22,16 @@ int apply_matrix(
 
 int train_metric(
     const double *train,
-    const int *labels,
+    const int *class_ids,
     const int *signer_ids,
+    double *matrix,
     size_t train_size,
-    size_t dimension,
-    size_t rank,
+    size_t len,
+    size_t rows,
     size_t epochs,
     size_t batch_size,
     double learning_rate,
-    unsigned int seed,
-    double *matrix
+    unsigned int seed
 );
 
 #endif
