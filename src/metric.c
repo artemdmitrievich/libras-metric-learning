@@ -2,8 +2,8 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include <metric.h>
-#include <features.h>
+#include "metric.h"
+#include "features.h"
 
 
 static double next_random(unsigned long long *state) {
@@ -66,25 +66,24 @@ int apply_matrix(
 
 static int get_sample_candidates(
     SampleCandidates *candidates,
-    Dataset *dataset
+    const int *class_id,
+    const int *signer_ids,
+    size_t train_size
 ) {
-    for (size_t i = 0; i < dataset->size; i++) {
-        Gesture gesture = dataset->gestures[i];
-        for (size_t j = 0; j < dataset->size; j++) {
+    for (size_t i = 0; i < train_size; i++) {
+        for (size_t j = 0; j < train_size; j++) {
             if (j == i) {
                 continue;
             }
 
-            Gesture other_gest = dataset->gestures[j];
-
-            if (gesture.class_id != other_gest.class_id) {
+            if (class_id[i] != class_id[j]) {
                 candidates[i].negatives[candidates[i].negative_count] = j;
                 candidates[i].negative_count++;
             }
 
             if (
-                gesture.class_id == other_gest.class_id &&
-                strcmp(gesture.signer_id, other_gest.signer_id) != 0
+                class_id[i] == class_id[j] &&
+                signer_ids[i] != signer_ids[j]
             ) {
                 candidates[i].positives[candidates[i].positive_count] = j;
                 candidates[i].positive_count++;
@@ -94,15 +93,14 @@ static int get_sample_candidates(
         if (candidates[i].negative_count == 0) {
             return -1;
         }
-        
+
         if (candidates[i].positive_count == 0) {
-            for (size_t j = 0; j < dataset->size; j++) {
+            for (size_t j = 0; j < train_size; j++) {
                 if (j == i) {
                     continue;
                 }
 
-                Gesture other_gest = dataset->gestures[j];
-                if (gesture.class_id == other_gest.class_id) {
+                if (class_id[i] == class_id[j]) {
                     candidates[i].positives[candidates[i].positive_count] = j;
                     candidates[i].positive_count++;
                 }
@@ -111,6 +109,71 @@ static int get_sample_candidates(
 
         if (candidates[i].positive_count == 0) {
             return -1;
+        }
+    }
+
+    return 0;
+}
+
+static int choose_triplet(
+    const double *train,
+    const SampleCandidates *candidates,
+    size_t sample,
+    const double *matrix,
+    size_t len,
+    size_t rows,
+    unsigned long long *state,
+    size_t *positive,
+    size_t *negative
+) {
+    size_t positive_index = (size_t)(next_random(state) * candidates->positive_count);
+
+    if (positive_index >= candidates->positive_count) {
+        positive_index = candidates->positive_count - 1;
+    }
+
+    *positive = candidates->positives[positive_index];
+
+    double diff[len];
+    double transformed_diff[rows];
+    double best_distance = INFINITY;
+
+    for (size_t i = 0; i < 8; i++) {
+        size_t negative_index = (size_t)(next_random(state) * candidates->negative_count);
+
+        if (negative_index >= candidates->negative_count) {
+            negative_index = candidates->negative_count - 1;
+        }
+
+        size_t candidate = candidates->negatives[negative_index];
+
+        for (size_t j = 0; j < len; j++) {
+            diff[j] = train[sample * len + j] - train[candidate * len + j];
+        }
+
+        if (apply_matrix(
+                diff,
+                matrix,
+                rows,
+                len,
+                transformed_diff
+            ) != 0) {
+            return -1;
+        }
+
+        double distance = 0;
+
+        for (size_t j = 0; j < rows; j++) {
+            distance += transformed_diff[j] * transformed_diff[j];
+        }
+
+        if (!isfinite(distance)) {
+            return -1;
+        }
+
+        if (distance < best_distance) {
+            best_distance = distance;
+            *negative = candidate;
         }
     }
 
