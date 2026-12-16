@@ -77,4 +77,23 @@ int train_model(Model *model, const double *train, const int *labels,
     if (train_std == NULL) {
         return -1;
     }
-}
+
+    result = fit_standardization(train, train_size, FEATURE_COUNT,
+        model->center, model->scale);
+
+    if (result != 0) {
+        goto finish; //дописать финиш 
+    }
+
+    result = apply_standardization(train, train_size, FEATURE_COUNT,
+        model->center, model->scale, train_std);
+
+    if (result != 0) {
+        goto finish;
+    }
+    model->matrix = init_matrix(METRIC_RANK, FEATURE_COUNT, RANDOM_SEED);
+
+    if (model->matrix == NULL) {
+        result = -1;
+        goto finish;
+    }
