@@ -1,6 +1,12 @@
 #include "experiment.h"
+#include "model.h"
+#include "metric.h"
+#include "knn.h"
+
 #include <math.h>
 #include <string.h>
+#include <stdlib.h>
+#include <stdio.h>
 
 double compute_accuracy(const int *actual, const int *predicted, size_t count) {
     if (actual == NULL || predicted == NULL || count == 0) {
@@ -43,14 +49,14 @@ int compute_confusion_matrix(const int *actual, const int *predicted,
 }
 
 int extract_features(const Dataset *dataset, double *features) {
-    if (dataset == NULL || features == NULL || dataset->size == 0){
+    if (dataset == NULL || features == NULL || dataset->size == 0) {
         return -1;
     }
-    for (size_t i=0; i < dataset->size; i++){
+    for (size_t i = 0; i < dataset->size; i++) {
         const Gesture *gesture = &dataset->gestures[i];
         double *row = features + i * FEATURE_COUNT;
-        int result = gesture_extract_features(gesture, GRID_SIZE,HARMONIC_COUNT, row);
-        if (result != 0){
+        int result = gesture_extract_features(gesture, GRID_SIZE, HARMONIC_COUNT, row);
+        if (result != 0) {
             return -1;
         }
     }
@@ -86,4 +92,239 @@ int prepare_labels(const Dataset *dataset, int *labels, int *signer_ids) {
     }
 
     return signer_count;
+}
+
+static int split_dataset(const int *signer_ids, size_t dataset_size,
+    int test_signer, size_t *train_indices, size_t *test_indices,
+    size_t *train_size, size_t *test_size) {
+    if (signer_ids == NULL || train_indices == NULL ||
+        test_indices == NULL || train_size == NULL ||
+        test_size == NULL || dataset_size == 0) {
+        return -1;
+    }
+
+    *train_size = 0;
+    *test_size = 0;
+
+    for (size_t i = 0; i < dataset_size; i++) {
+        if (signer_ids[i] == test_signer) {
+            test_indices[*test_size] = i;
+            (*test_size)++;
+        } else {
+            train_indices[*train_size] = i;
+            (*train_size)++;
+        }
+    }
+
+    if (*train_size == 0 || *test_size == 0) {
+        return -1;
+    }
+    return 0;
+}
+
+static int select_samples(const double *features, const int *labels,
+    const int *signer_ids, const size_t *indices, size_t size,
+    double *selected_features, int *selected_labels, int *selected_signers) {
+    if (features == NULL || labels == NULL || signer_ids == NULL ||
+        indices == NULL || selected_features == NULL ||
+        selected_labels == NULL || selected_signers == NULL) {
+        return -1;
+    }
+
+    for (size_t i = 0; i < size; i++) {
+        size_t index = indices[i];
+
+        memcpy(selected_features + i * FEATURE_COUNT,
+               features + index * FEATURE_COUNT,
+               FEATURE_COUNT * sizeof(double));
+
+        selected_labels[i] = labels[index];
+        selected_signers[i] = signer_ids[index];
+    }
+    return 0;
+}
+
+static int run_fold(const double *features, const int *class_ids,
+    const int *signer_ids, size_t size, int test_signer,
+    int *predictions) {
+    if (features == NULL || class_ids == NULL || signer_ids == NULL ||
+        predictions == NULL || size == 0) {
+        return -1;
+    }
+
+    size_t train_size = 0;
+    size_t test_size = 0;
+
+    size_t *train_indices = malloc(size * sizeof(size_t));
+    size_t *test_indices = malloc(size * sizeof(size_t));
+
+    if (train_indices == NULL || test_indices == NULL) {
+        free(train_indices);
+        free(test_indices);
+        return -1;
+    }
+
+    int result = split_dataset(signer_ids, size, test_signer,
+        train_indices, test_indices, &train_size, &test_size);
+
+    if (result != 0) {
+        free(train_indices);
+        free(test_indices);
+        return -1;
+    }
+
+    double *train = malloc(train_size * FEATURE_COUNT * sizeof(double));
+    double *test = malloc(test_size * FEATURE_COUNT * sizeof(double));
+
+    int *train_labels = malloc(train_size * sizeof(int));
+    int *test_labels = malloc(test_size * sizeof(int));
+
+    int *train_signers = malloc(train_size * sizeof(int));
+    int *test_signers = malloc(test_size * sizeof(int));
+
+    double center[FEATURE_COUNT];
+    double scale[FEATURE_COUNT];
+
+    double *train_std = NULL;
+    double *test_std = NULL;
+
+    if (train == NULL || test == NULL ||
+        train_labels == NULL || test_labels == NULL ||
+        train_signers == NULL || test_signers == NULL) {
+        result = -1;
+        goto finish;
+    }
+
+    result = select_samples(features, class_ids, signer_ids,
+        train_indices, train_size, train, train_labels, train_signers);
+
+    if (result != 0) {
+        goto finish;
+    }
+
+    result = select_samples(features, class_ids, signer_ids,
+        test_indices, test_size, test, test_labels, test_signers);
+
+    if (result != 0) {
+        goto finish;
+    }
+
+    train_std = malloc(train_size * FEATURE_COUNT * sizeof(double));
+    test_std = malloc(test_size * FEATURE_COUNT * sizeof(double));
+
+    if (train_std == NULL || test_std == NULL) {
+        result = -1;
+        goto finish;
+    }
+
+    result = fit_standardization(train, train_size,
+        FEATURE_COUNT, center, scale);
+
+    if (result != 0) {
+        goto finish;
+    }
+
+    result = apply_standardization(train, train_size,
+        FEATURE_COUNT, center, scale, train_std);
+
+    if (result != 0) {
+        goto finish;
+    }
+
+    result = apply_standardization(test, test_size,
+        FEATURE_COUNT, center, scale, test_std);
+
+    if (result != 0) {
+        goto finish;
+    }
+
+    int *test_predictions = malloc(test_size * sizeof(int));
+
+    if (test_predictions == NULL) {
+        result = -1;
+        goto finish;
+    }
+
+    result = knn_predict_dataset(train_std, train_labels,
+        train_size, FEATURE_COUNT, test_std, test_size,
+        K_NEIGHBORS, test_predictions);
+
+    if (result == 0) {
+        for (size_t i = 0; i < test_size; i++) {
+            predictions[test_indices[i]] = test_predictions[i];
+        }
+    }
+
+    free(test_predictions);
+
+finish:
+    free(train_indices);
+    free(test_indices);
+
+    free(train);
+    free(test);
+
+    free(train_labels);
+    free(test_labels);
+
+    free(train_signers);
+    free(test_signers);
+
+    free(train_std);
+    free(test_std);
+
+    return result;
+}
+
+int run_experiment(const Dataset *dataset) {
+    if (dataset == NULL) {
+        return -1;
+    }
+
+    size_t dataset_size = dataset->size;
+    size_t class_count = dataset->class_count;
+    int result = -1;
+
+    double *features = malloc(dataset_size * FEATURE_COUNT * sizeof(double));
+    int *labels = malloc(dataset_size * sizeof(int));
+    int *signer_ids = malloc(dataset_size * sizeof(int));
+    int *predictions = malloc(dataset_size * sizeof(int));
+    size_t *matrix = malloc(class_count * class_count * sizeof(size_t));
+
+    if (features == NULL || labels == NULL || signer_ids == NULL ||
+        predictions == NULL || matrix == NULL) {
+        goto finish;
+    }
+
+    if (extract_features(dataset, features) != 0) {
+        goto finish;
+    }
+
+    int signer_count = prepare_labels(dataset, labels, signer_ids);
+    if (signer_count < 2) {
+        goto finish;
+    }
+
+    for (int i = 0; i < signer_count; i++) {
+        if (run_fold(features, labels, signer_ids, dataset_size, i, predictions) != 0) {
+            goto finish;
+        }
+    }
+
+    double accuracy = compute_accuracy(labels, predictions, dataset_size);
+    if (compute_confusion_matrix(labels, predictions, dataset_size,
+        class_count, matrix) != 0) {
+        goto finish;
+    }
+
+    printf("Accuracy: %.2f%%\n", accuracy * 100);
+    result = 0;
+
+finish:
+    free(features);
+    free(labels);
+    free(signer_ids);
+    free(predictions);
+    free(matrix);
+    return result;
 }

@@ -8,7 +8,9 @@ double compute_accuracy(const int *actual, const int *predicted, size_t count);
 int compute_confusion_matrix(const int *actual, const int *predicted,
     size_t count, size_t class_count, size_t *matrix);
 
-int extract_features(const Dataset *dataset, double *features); 
+int extract_features(const Dataset *dataset, double *features);
 
 int prepare_labels(const Dataset *dataset, int *labels, int *signer_ids);
+
+int run_experiment(const Dataset *dataset);
 #endif
