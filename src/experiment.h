@@ -5,6 +5,9 @@
 
 double compute_accuracy(const int *actual, const int *predicted, size_t count);
 
+double compute_macro_f1(const int *actual, const int *predicted,
+                        size_t count, size_t class_count);
+
 int compute_confusion_matrix(const int *actual, const int *predicted,
     size_t count, size_t class_count, size_t *matrix);
 

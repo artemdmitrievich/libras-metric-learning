@@ -55,11 +55,26 @@ int apply_matrix(
     }
 
     for (size_t row = 0; row < rows; row++) {
-        double x_ch = 0;
-        for (size_t col = 0; col < columns; col++) {
-            x_ch += matrix[row * columns + col] * x[col];
+        const double *a = matrix + row * columns;
+        double sums[8] = {0};
+        size_t col = 0;
+
+        for (; col + 7 < columns; col += 8) {
+            for (size_t i = 0; i < 8; i++) {
+                sums[i] += a[col + i] * x[col + i];
+            }
         }
-        transformed_x[row] = x_ch;
+
+        double sum = 0;
+        for (size_t i = 0; i < 8; i++) {
+            sum += sums[i];
+        }
+
+        for (; col < columns; col++) {
+            sum += a[col] * x[col];
+        }
+
+        transformed_x[row] = sum;
     }
 
     return 0;
@@ -345,8 +360,8 @@ int train_metric(
                 matrix[i] -= learning_rate * gradient[i] / size;
             }
         }
-        if (epoch % 50 == 0) {
-            printf("Количество эпох: %d", epoch);
+        if ((epoch + 1) % 5 == 0) {
+            printf("\nКоличество эпох: %d\n", (int)(epoch + 1));
         }
     }
 

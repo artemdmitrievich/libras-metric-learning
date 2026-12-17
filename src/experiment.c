@@ -248,6 +248,8 @@ static int run_fold(
         goto finish;
     }
 
+    printf("\nНачало исполнитель: %d", test_signer + 1);
+
     result = train_model(
         &model, train, train_labels, train_signers, train_size
     );
@@ -276,8 +278,8 @@ static int run_fold(
         test_labels, test_predictions, test_size, class_count
     );
 
-    printf("Исполнитель %d | Accuracy: %.4f | Macro-F1: %.4f\n",
-        test_signer, accuracy, macro_f1);
+    printf("\nИсполнитель %d | Accuracy: %.4f | Macro-F1: %.4f\n",
+        test_signer + 1, accuracy, macro_f1);
 
 finish:
     free_model(&model);
@@ -345,8 +347,8 @@ int run_experiment(const Dataset *dataset) {
         labels, predictions, dataset_size, class_count
     );
 
-    printf("Итоговая Accuracy: %.4f\n", accuracy);
-    printf("Итоговая Macro-F1: %.4f\n", macro_f1);
+    printf("\nИтоговый Accuracy: %.4f\n", accuracy);
+    printf("Итоговый Macro-F1: %.4f\n", macro_f1);
     result = 0;
 
 finish:
