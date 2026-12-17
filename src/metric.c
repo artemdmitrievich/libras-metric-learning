@@ -1,6 +1,7 @@
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
+#include <stdio.h>
 
 #include "metric.h"
 #include "features.h"
@@ -282,6 +283,7 @@ int train_metric(
     }
 
     if (get_sample_candidates(candidates, class_ids, signer_ids, train_size) != 0) {
+        free_candidates(candidates, train_size);
         return -1;
     }
 
@@ -342,6 +344,9 @@ int train_metric(
             for (size_t i = 0; i < rows * len; i++) {
                 matrix[i] -= learning_rate * gradient[i] / size;
             }
+        }
+        if (epoch % 50 == 0) {
+            printf("Количество эпох: %d", epoch);
         }
     }
 

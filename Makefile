@@ -17,18 +17,8 @@ endif
 
 
 # filter
-compile-filter: | build
-	gcc $(CFLAGS) tools/filter_ufop.c -o build/filter_ufop$(EXT)
-
-run-filter: compile-filter
-	./build/filter_ufop$(EXT)
-
-clean-filter:
-ifeq ($(OS),Windows_NT)
-	if exist "build\filter_ufop$(EXT)" del /Q "build\filter_ufop$(EXT)"
-else
-	rm -f build/filter_ufop$(EXT)
-endif
+run-filter:
+	python tools/filter_ufop.py
 
 
 # main
@@ -49,8 +39,8 @@ endif
 
 
 # clean all
-clean: clean-filter clean-main
+clean: clean-main
 
-.PHONY: compile-filter run-filter clean-filter \
+.PHONY: run-filter clean-filter \
 		compile-main run-main clean-main \
 		clean

@@ -23,6 +23,37 @@ double compute_accuracy(const int *actual, const int *predicted, size_t count) {
     return (double)correct / count;
 }
 
+double compute_macro_f1(const int *actual, const int *predicted,
+                        size_t count, size_t class_count) {
+    double macro_f1 = 0;
+    size_t classes = 0;
+
+    for (size_t c = 0; c < class_count; c++) {
+        size_t tp = 0;
+        size_t fp = 0;
+        size_t fn = 0;
+
+        for (size_t i = 0; i < count; i++) {
+            if (actual[i] == (int)c && predicted[i] == (int)c) {
+                tp++;
+            } else if (predicted[i] == (int)c) {
+                fp++;
+            } else if (actual[i] == (int)c) {
+                fn++;
+            }
+        }
+
+        if (tp + fp + fn == 0) {
+            continue;
+        }
+
+        macro_f1 += 2.0 * tp / (2.0 * tp + fp + fn);
+        classes++;
+    }
+
+    return macro_f1 / classes;
+}
+
 int compute_confusion_matrix(const int *actual, const int *predicted,
                              size_t count, size_t class_count, size_t *matrix) {
     if (actual == NULL || predicted == NULL || matrix == NULL ||
@@ -144,14 +175,15 @@ static int select_samples(const double *features, const int *labels,
     return 0;
 }
 
-static int run_fold(const double *features, const int *class_ids,
-    const int *signer_ids, size_t size, int test_signer,
-    int *predictions) {
-    if (features == NULL || class_ids == NULL || signer_ids == NULL ||
-        predictions == NULL || size == 0) {
-        return -1;
-    }
-
+static int run_fold(
+    const double *features,
+    const int *class_ids,
+    const int *signer_ids,
+    size_t size,
+    size_t class_count,
+    int test_signer,
+    int *predictions
+) {
     size_t train_size = 0;
     size_t test_size = 0;
 
@@ -164,8 +196,10 @@ static int run_fold(const double *features, const int *class_ids,
         return -1;
     }
 
-    int result = split_dataset(signer_ids, size, test_signer,
-        train_indices, test_indices, &train_size, &test_size);
+    int result = split_dataset(
+        signer_ids, size, test_signer,
+        train_indices, test_indices, &train_size, &test_size
+    );
 
     if (result != 0) {
         free(train_indices);
@@ -182,82 +216,72 @@ static int run_fold(const double *features, const int *class_ids,
     int *train_signers = malloc(train_size * sizeof(int));
     int *test_signers = malloc(test_size * sizeof(int));
 
-    double center[FEATURE_COUNT];
-    double scale[FEATURE_COUNT];
+    int *test_predictions = malloc(test_size * sizeof(int));
 
-    double *train_std = NULL;
-    double *test_std = NULL;
+    Model model = {0};
 
     if (train == NULL || test == NULL ||
         train_labels == NULL || test_labels == NULL ||
-        train_signers == NULL || test_signers == NULL) {
+        train_signers == NULL || test_signers == NULL ||
+        test_predictions == NULL) {
         result = -1;
         goto finish;
     }
 
-    result = select_samples(features, class_ids, signer_ids,
-        train_indices, train_size, train, train_labels, train_signers);
+    result = select_samples(
+        features, class_ids, signer_ids,
+        train_indices, train_size,
+        train, train_labels, train_signers
+    );
 
     if (result != 0) {
         goto finish;
     }
 
-    result = select_samples(features, class_ids, signer_ids,
-        test_indices, test_size, test, test_labels, test_signers);
+    result = select_samples(
+        features, class_ids, signer_ids,
+        test_indices, test_size,
+        test, test_labels, test_signers
+    );
 
     if (result != 0) {
         goto finish;
     }
 
-    train_std = malloc(train_size * FEATURE_COUNT * sizeof(double));
-    test_std = malloc(test_size * FEATURE_COUNT * sizeof(double));
-
-    if (train_std == NULL || test_std == NULL) {
-        result = -1;
-        goto finish;
-    }
-
-    result = fit_standardization(train, train_size,
-        FEATURE_COUNT, center, scale);
+    result = train_model(
+        &model, train, train_labels, train_signers, train_size
+    );
 
     if (result != 0) {
         goto finish;
     }
 
-    result = apply_standardization(train, train_size,
-        FEATURE_COUNT, center, scale, train_std);
+    result = predict_model(
+        &model, test, test_size, test_predictions
+    );
 
     if (result != 0) {
         goto finish;
     }
 
-    result = apply_standardization(test, test_size,
-        FEATURE_COUNT, center, scale, test_std);
-
-    if (result != 0) {
-        goto finish;
+    for (size_t i = 0; i < test_size; i++) {
+        predictions[test_indices[i]] = test_predictions[i];
     }
 
-    int *test_predictions = malloc(test_size * sizeof(int));
+    double accuracy = compute_accuracy(
+        test_labels, test_predictions, test_size
+    );
 
-    if (test_predictions == NULL) {
-        result = -1;
-        goto finish;
-    }
+    double macro_f1 = compute_macro_f1(
+        test_labels, test_predictions, test_size, class_count
+    );
 
-    result = knn_predict_dataset(train_std, train_labels,
-        train_size, FEATURE_COUNT, test_std, test_size,
-        K_NEIGHBORS, test_predictions);
-
-    if (result == 0) {
-        for (size_t i = 0; i < test_size; i++) {
-            predictions[test_indices[i]] = test_predictions[i];
-        }
-    }
-
-    free(test_predictions);
+    printf("Исполнитель %d | Accuracy: %.4f | Macro-F1: %.4f\n",
+        test_signer, accuracy, macro_f1);
 
 finish:
+    free_model(&model);
+
     free(train_indices);
     free(test_indices);
 
@@ -270,8 +294,7 @@ finish:
     free(train_signers);
     free(test_signers);
 
-    free(train_std);
-    free(test_std);
+    free(test_predictions);
 
     return result;
 }
@@ -306,18 +329,24 @@ int run_experiment(const Dataset *dataset) {
     }
 
     for (int i = 0; i < signer_count; i++) {
-        if (run_fold(features, labels, signer_ids, dataset_size, i, predictions) != 0) {
+        if (run_fold(features, labels, signer_ids, dataset_size, class_count, i, predictions) != 0) {
             goto finish;
         }
     }
 
     double accuracy = compute_accuracy(labels, predictions, dataset_size);
-    if (compute_confusion_matrix(labels, predictions, dataset_size,
-        class_count, matrix) != 0) {
-        goto finish;
-    }
+    // if (compute_confusion_matrix(labels, predictions, dataset_size,
+    //     class_count, matrix) != 0) {
+    //     goto finish;
+    // }
+    // Потом реализуем
 
-    printf("Accuracy: %.2f%%\n", accuracy * 100);
+    double macro_f1 = compute_macro_f1(
+        labels, predictions, dataset_size, class_count
+    );
+
+    printf("Итоговая Accuracy: %.4f\n", accuracy);
+    printf("Итоговая Macro-F1: %.4f\n", macro_f1);
     result = 0;
 
 finish:
