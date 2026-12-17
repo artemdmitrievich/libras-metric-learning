@@ -9,7 +9,7 @@ typedef struct Model {
     double scale[FEATURE_COUNT];
     double *matrix;
     double *train;
-    const int *labels;
+    int *labels;
     size_t train_size;
 } Model;
 

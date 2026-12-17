@@ -54,6 +54,7 @@ int apply_standardization(const double *data, size_t count, size_t dimension,
     }
     return 0;
 }
+
 void free_model(Model *model) {
     if (model == NULL) {
         return;
@@ -61,6 +62,8 @@ void free_model(Model *model) {
 
     free(model->matrix);
     free(model->train);
+    free(model->labels);
+    *model = (Model){0};
 }
 
 int train_model(Model *model, const double *train, const int *labels,
@@ -82,9 +85,8 @@ int train_model(Model *model, const double *train, const int *labels,
         model->center, model->scale);
 
     if (result != 0) {
-        goto finish; //дописать финиш 
+        goto finish; 
     }
-
     result = apply_standardization(train, train_size, FEATURE_COUNT,
         model->center, model->scale, train_std);
 
@@ -97,3 +99,87 @@ int train_model(Model *model, const double *train, const int *labels,
         result = -1;
         goto finish;
     }
+
+    result = train_metric(train_std, labels, signer_ids, model->matrix,
+        train_size, FEATURE_COUNT, METRIC_RANK, EPOCH_COUNT,
+        BATCH_SIZE, LEARNING_RATE, RANDOM_SEED);
+
+    if (result != 0) {
+        goto finish;
+    }
+
+    model->train = malloc(train_size * METRIC_RANK * sizeof(double));
+    model->labels = malloc(train_size * sizeof(int));
+
+    if (model->train == NULL || model->labels == NULL) {
+        result = -1;
+        goto finish;
+    }
+
+    for (size_t i = 0; i < train_size; i++) {
+        result = apply_matrix(train_std + i * FEATURE_COUNT,
+            model->matrix, METRIC_RANK, FEATURE_COUNT,
+            model->train + i * METRIC_RANK);
+
+    if (result != 0) {
+        goto finish;
+    }
+
+    model->labels[i] = labels[i];
+}
+    model->train_size = train_size;
+    result = 0;
+
+finish:
+    free(train_std);
+
+    if (result != 0) {
+        free_model(model);
+    }
+
+    return result;
+}
+
+int predict_model(const Model *model, const double *test,
+    size_t test_size, int *predictions) {
+
+    if (model == NULL || test == NULL || predictions == NULL ||
+        test_size == 0) {
+        return -1;
+    }
+
+    int result = -1;
+
+    double *test_std = malloc(test_size * FEATURE_COUNT * sizeof(double));
+    double *transformed = malloc(test_size * METRIC_RANK * sizeof(double));
+
+    if (test_std == NULL || transformed == NULL) {
+        goto finish;
+    }
+
+    result = apply_standardization(test, test_size, FEATURE_COUNT,
+        model->center, model->scale, test_std);
+
+    if (result != 0) {
+        goto finish;
+    }
+
+        for (size_t i = 0; i < test_size; i++) {
+        result = apply_matrix(test_std + i * FEATURE_COUNT,
+            model->matrix, METRIC_RANK, FEATURE_COUNT,
+            transformed + i * METRIC_RANK);
+
+        if (result != 0) {
+            goto finish;
+        }
+    }
+        result = knn_predict_dataset(model->train, model->labels,
+        model->train_size, METRIC_RANK, transformed, test_size,
+        K_NEIGHBORS, predictions);
+
+finish:
+    free(test_std);
+    free(transformed);
+
+    return result;
+}
