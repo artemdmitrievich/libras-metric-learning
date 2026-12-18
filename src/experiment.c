@@ -359,3 +359,61 @@ finish:
     free(matrix);
     return result;
 }
+
+int train_and_save_model(const Dataset *dataset, const char *path) {
+    double *features = malloc(dataset->size * FEATURE_COUNT * sizeof(double));
+    int *labels = malloc(dataset->size * sizeof(int));
+    int *signer_ids = malloc(dataset->size * sizeof(int));
+
+    int result = -1;
+
+    Model model = {0};
+
+    if (features == NULL || labels == NULL || signer_ids == NULL) {
+        goto finish;
+    }
+
+    printf("Извлечение признаков...\n");
+
+    if (extract_features(dataset, features) != 0) {
+        printf("Ошибка извлечения признаков\n");
+        goto finish;
+    }
+
+    printf("Признаки извлечены\n");
+
+    int signer_count = prepare_labels(dataset, labels, signer_ids);
+
+    printf("Количество исполнителей: %d\n", signer_count);
+
+    if (signer_count < 2) {
+        printf("Ошибка подготовки меток\n");
+        goto finish;
+    }
+
+    printf("Обучение модели...\n");
+
+    if (train_model(&model, features, labels, signer_ids, dataset->size) != 0) {
+        printf("Ошибка в train_model\n");
+        goto finish;
+    }
+
+    printf("Обучение завершено\n");
+
+    if (save_model(&model, dataset, path) != 0) {
+        printf("Ошибка в save_model\n");
+        goto finish;
+    }
+
+    printf("Модель сохранена по пути: %s\n", path);
+
+    result = 0;
+
+finish:
+    free_model(&model);
+    free(features);
+    free(labels);
+    free(signer_ids);
+
+    return result;
+}

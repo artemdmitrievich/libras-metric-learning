@@ -29,6 +29,7 @@ MODE = experiment
 
 run-main: compile-main
 	./build/main$(EXT) $(MODE)
+	$(MAKE) clean-main
 
 clean-main:
 ifeq ($(OS),Windows_NT)
@@ -37,10 +38,25 @@ else
 	rm -f build/main$(EXT)
 endif
 
+# dll
+ifeq ($(OS),Windows_NT)
+LIB_EXT = .dll
+LIB_FLAGS = -shared -Wl,--export-all-symbols
+else ifeq ($(shell uname -s),Darwin)
+LIB_EXT = .dylib
+LIB_FLAGS = -dynamiclib
+else ifeq ($(shell uname -s),Linux)
+LIB_EXT = .so
+LIB_FLAGS = -shared -fPIC
+endif
+
+compile-lib: | build
+	gcc $(CFLAGS) $(LIB_FLAGS) src/model.c src/features.c \
+		src/metric.c src/knn.c src/api.c -o build/model$(LIB_EXT) -lm
 
 # clean all
 clean: clean-main
 
 .PHONY: run-filter clean-filter \
 		compile-main run-main clean-main \
-		clean
+		clean compile-dll

@@ -153,6 +153,7 @@ static int choose_triplet(
     double diff[len];
     double transformed_diff[rows];
     double best_distance = INFINITY;
+    *negative = candidates->negatives[0];
 
     for (size_t i = 0; i < 8; i++) {
         size_t negative_index = (size_t)(next_random(state) * candidates->negative_count);

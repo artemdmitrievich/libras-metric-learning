@@ -1,9 +1,12 @@
+#include <math.h>
+#include <stdlib.h>
+#include <stdio.h>
+#include <string.h>
+
 #include "model.h"
 #include "metric.h"
 #include "knn.h"
 
-#include <math.h>
-#include <stdlib.h>
 
 int fit_standardization(const double *train, size_t train_size, size_t dimension,
                         double *center, double *scale) {
@@ -60,9 +63,17 @@ void free_model(Model *model) {
         return;
     }
 
+    if (model->class_names != NULL) {
+        for (size_t i = 0; i < model->class_count; i++) {
+            free(model->class_names[i]);
+        }
+    }
+
+    free(model->class_names);
     free(model->matrix);
     free(model->train);
     free(model->labels);
+
     *model = (Model){0};
 }
 
@@ -182,4 +193,176 @@ finish:
     free(transformed);
 
     return result;
+}
+
+static void write_matrix(FILE *file, const double *matrix, size_t rows, size_t columns) {
+    for (size_t row = 0; row < rows; row++) {
+        for (size_t col = 0; col < columns; col++) {
+            fprintf(file, "%.17g ", matrix[row * columns + col]);
+        }
+        fprintf(file, "\n");
+    }
+}
+
+int save_model(const Model *model, const Dataset *dataset, const char *path) {
+    FILE *file = fopen(path, "w");
+    if (file == NULL) {
+        perror("Ошибка открытия файла модели");
+        return -1;
+    }
+
+    fprintf(file, "%d %d %d %d %d %d %u %u\n",
+        FEATURE_COUNT,
+        METRIC_RANK,
+        HARMONIC_COUNT,
+        GRID_SIZE,
+        MAX_INTERPOLATION_GAP,
+        K_NEIGHBORS,
+        (unsigned int)model->train_size,
+        (unsigned int)dataset->class_count);
+    
+    for (size_t i = 0; i < dataset->class_count; i++) {
+        fprintf(file, "%s\n", dataset->class_names[i]);
+    }
+
+    write_matrix(file, model->center, 1, FEATURE_COUNT);
+    write_matrix(file, model->scale, 1, FEATURE_COUNT);
+    write_matrix(file, model->matrix, METRIC_RANK, FEATURE_COUNT);
+    write_matrix(file, model->train, model->train_size, METRIC_RANK);
+
+    for (size_t i = 0; i < model->train_size; i++) {
+        fprintf(file, "%d ", model->labels[i]);
+    }
+    fprintf(file, "\n");
+
+    if (ferror(file)) {
+        fclose(file);
+        return -1;
+    }
+
+    if (fclose(file) != 0) {
+        perror("Ошибка закрытия файла модели");
+        return -1;
+    }
+
+    return 0;
+
+}
+
+static int read_matrix(FILE *file, double *matrix, size_t count) {
+    for (size_t i = 0; i < count; i++) {
+        if (fscanf(file, "%lf", &matrix[i]) != 1) {
+            return -1;
+        }
+    }
+
+    return 0;
+}
+
+int load_model(Model *model, const char *path) {
+    FILE *file = fopen(path, "r");
+
+    if (file == NULL) {
+        perror("Ошибка открытия файла модели");
+        return -1;
+    }
+
+    int result = -1;
+
+    int feature_count, rank, harmonic_count;
+    int grid_size, max_gap, k;
+
+    unsigned int train_size;
+    unsigned int class_count;
+
+    if (fscanf(file, "%d %d %d %d %d %d %u %u\n",
+               &feature_count, &rank, &harmonic_count,
+               &grid_size, &max_gap, &k,
+               &train_size, &class_count) != 8) {
+        goto finish;
+    }
+
+    model->train_size = train_size;
+    model->class_count = class_count;
+
+    if (feature_count != FEATURE_COUNT ||
+        rank != METRIC_RANK ||
+        harmonic_count != HARMONIC_COUNT ||
+        grid_size != GRID_SIZE ||
+        max_gap != MAX_INTERPOLATION_GAP ||
+        model->train_size == 0 ||
+        model->class_count == 0) {
+        printf("Несовместимая конфигурация модели\n");
+        goto finish;
+    }
+
+    model->class_names = calloc(model->class_count, sizeof(char *));
+    model->matrix = malloc(METRIC_RANK * FEATURE_COUNT * sizeof(double));
+    model->train = malloc(model->train_size * METRIC_RANK * sizeof(double));
+    model->labels = malloc(model->train_size * sizeof(int));
+
+    if (model->class_names == NULL || model->matrix == NULL ||
+        model->train == NULL || model->labels == NULL) {
+        goto finish;
+    }
+
+    for (size_t i = 0; i < model->class_count; i++) {
+        char name[256];
+
+        if (fgets(name, sizeof(name), file) == NULL) {
+            goto finish;
+        }
+
+        name[strcspn(name, "\r\n")] = '\0';
+
+        model->class_names[i] = malloc(strlen(name) + 1);
+
+        if (model->class_names[i] == NULL) {
+            goto finish;
+        }
+
+        strcpy(model->class_names[i], name);
+    }
+
+    if (read_matrix(file, model->center, FEATURE_COUNT) != 0 ||
+        read_matrix(file, model->scale, FEATURE_COUNT) != 0 ||
+        read_matrix(file, model->matrix,
+                    METRIC_RANK * FEATURE_COUNT) != 0 ||
+        read_matrix(file, model->train,
+                    model->train_size * METRIC_RANK) != 0) {
+        goto finish;
+    }
+
+    for (size_t i = 0; i < model->train_size; i++) {
+        if (fscanf(file, "%d", &model->labels[i]) != 1) {
+            goto finish;
+        }
+    }
+
+    result = 0;
+
+finish:
+    fclose(file);
+
+    if (result != 0) {
+        free_model(model);
+    }
+
+    return result;
+}
+
+int predict_gesture(const Model *model, const Gesture *gesture, int *prediction) {
+    if (model == NULL || gesture == NULL || prediction == NULL) {
+        return -1;
+    }
+
+    double features[FEATURE_COUNT];
+
+    if (gesture_extract_features(
+            gesture, GRID_SIZE, HARMONIC_COUNT, features
+        ) != 0) {
+        return -1;
+    }
+
+    return predict_model(model, features, 1, prediction);
 }

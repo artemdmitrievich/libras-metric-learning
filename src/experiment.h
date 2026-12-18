@@ -16,4 +16,6 @@ int extract_features(const Dataset *dataset, double *features);
 int prepare_labels(const Dataset *dataset, int *labels, int *signer_ids);
 
 int run_experiment(const Dataset *dataset);
+
+int train_and_save_model(const Dataset *dataset, const char *path);
 #endif

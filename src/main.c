@@ -1,8 +1,10 @@
+#include <stdio.h>
+#include <string.h>
+
 #include "features.h"
 #include "experiment.h"
-#include <stdio.h>
 
-int main(void) {
+int main(int argc, char **argv) {
     Dataset *dataset = create_dataset(0);
 
     if (dataset == NULL) {
@@ -18,9 +20,19 @@ int main(void) {
         return 1;
     }
 
-    printf("Датасет загружен\n");
+    printf("Датасет загружен: %zu жестов, %zu классов\n",
+            dataset->size, dataset->class_count);
 
-    int result = run_experiment(dataset);
+    int result;
+
+    if (argc == 1 || strcmp(argv[1], "experiment") == 0) {
+        result = run_experiment(dataset);
+    } else if (strcmp(argv[1], "train") == 0) {
+        result = train_and_save_model(dataset, "build/model.txt");
+    } else {
+        printf("Неизвестный режим: %s\n", argv[1]);
+        result = -1;
+    }
 
     free_dataset(dataset);
 
