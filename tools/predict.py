@@ -6,7 +6,8 @@ from pathlib import Path
 import numpy as np
 
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = (Path(sys.executable).resolve().parent if getattr(sys, "frozen", False)
+        else Path(__file__).resolve().parent.parent)
 FRAME_SIZE = 132
 
 if sys.platform == "win32":

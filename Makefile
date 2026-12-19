@@ -38,7 +38,7 @@ else
 	rm -f build/main$(EXT)
 endif
 
-# dll
+# lib
 ifeq ($(OS),Windows_NT)
 LIB_EXT = .dll
 LIB_FLAGS = -shared -Wl,--export-all-symbols
@@ -54,9 +54,17 @@ compile-lib: | build
 	gcc $(CFLAGS) $(LIB_FLAGS) src/model.c src/features.c \
 		src/metric.c src/knn.c src/api.c -o build/model$(LIB_EXT) -lm
 
+run-app:
+	python tools/app.py
+
+build-app:
+	python build_app.py
+
+run-viewer:
+	python tools/view_dataset.py --csv data/ufop.csv
+
 # clean all
 clean: clean-main
 
-.PHONY: run-filter clean-filter \
-		compile-main run-main clean-main \
-		clean compile-dll
+.PHONY: run-filter compile-main run-main clean-main \
+		compile-lib clean run-app build-app run-veiwer

@@ -12,8 +12,6 @@ DEFAULT_MODEL = ROOT / "build" / "model.txt"
 HAND = [f"hand_{h}_{p}_{a}" for h in range(2) for p in range(21) for a in "xyz"]
 POSE = [f"pose_{p}_{a}" for p in (0, 11, 12) for a in "xy"]
 
-# Ориентировочные переводы из ufop_labels_notes.md (таблица статьи + загрузчик UFOP).
-# Метки 20 нет: после 19 идут 21..57. По исходным RGB-видео не проверено.
 _WORDS = [
     "Год 1", "Год 2", "Год 3", "День 1", "День 2", "День 3", "Неделя 1", "Неделя",
     "Вчера", "Позавчера", "Безопасный / в безопасности", "Физиотерапия", "Идея",
@@ -88,8 +86,6 @@ def save_csv(path, frames, rows):
     with path.open("w", encoding="utf-8-sig", newline="") as target:
         writer = csv.writer(target)
         writer.writerow(["sample_id", "frame_id", *HAND, *POSE])
-        # Номера здесь могут быть дробными из-за приведения к reference_fps.
-        # Перенумерация не нужна: сохраняем относительное время в единицах кадров.
         for frame, row in zip(frames, rows):
             writer.writerow(["video", f"{frame:.9f}", *[float(x) if np.isfinite(x) else "" for x in row]])
 
@@ -104,8 +100,6 @@ def prepare_points(frames, rows):
             or not np.isfinite(frames).all() or np.any(np.diff(frames) <= 0)):
         raise ValueError("Нужны минимум два кадра с возрастающим временем")
 
-    # C задаёт frame_id = 0, 1, 2, ... . Сохраняем пропуски как NaN,
-    # а при нескольких измерениях в одном кадре берём ближайшее по времени.
     relative = frames - frames[0]
     indices = np.rint(relative).astype(np.int64)
     points = np.full((indices[-1] + 1, FRAME_SIZE), np.nan, dtype=np.float64)
@@ -117,7 +111,6 @@ def prepare_points(frames, rows):
             points[index] = rows[i]
             errors[index] = error
 
-    # Не отправляем в классификатор жест, в котором не видно рук.
     hands = points[:, :126].reshape(-1, 2, 21, 3)
     nose = points[:, 126:128]
     palm = np.linalg.norm(hands[:, :, 9, :2] - hands[:, :, 0, :2], axis=2)
@@ -153,14 +146,13 @@ def finish(model, frames, rows, output):
 
 
 def run(args):
-    # Предсказание из predict.py работает без установки CV-зависимостей.
     try:
         import cv2
         import mediapipe as mp
     except ImportError as error:
-        raise SystemExit("Установи зависимости: python -m pip install -r requirements_cv.txt") from error
+        raise SystemExit("Установи зависимости: python -m pip install -r requirements.txt") from error
     if not hasattr(mp, "solutions"):
-        raise SystemExit("Нужен MediaPipe Holistic: используй Python 3.12 и requirements_cv.txt")
+        raise SystemExit("Нужен MediaPipe Holistic: используй Python 3.12 и requirements.txt")
     with LibrasModel(args.model) as model:
         run_capture(args, model, cv2, mp)
 
@@ -236,7 +228,6 @@ def run_capture(args, model, cv2, mp):
                         recording = False
                         frames, rows = [], []
                 if not args.no_preview:
-                    # Не создаём окно заново, если крестик нажат во время обработки кадра.
                     if window_created and window_closed(cv2):
                         cancelled = True
                         break

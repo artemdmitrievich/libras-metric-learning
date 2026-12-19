@@ -8,7 +8,7 @@ enum {
 
     METRIC_RANK = 128,
     K_NEIGHBORS = 3,
-    EPOCH_COUNT = 384,
+    EPOCH_COUNT = 1536,
     BATCH_SIZE = 48,
     RANDOM_SEED = 42
 };
