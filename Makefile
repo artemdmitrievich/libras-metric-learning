@@ -67,4 +67,4 @@ run-viewer:
 clean: clean-main
 
 .PHONY: run-filter compile-main run-main clean-main \
-		compile-lib clean run-app build-app run-veiwer
+		compile-lib clean run-app build-app run-viewer
