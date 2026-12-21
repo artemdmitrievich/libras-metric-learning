@@ -3,6 +3,7 @@
 
 #include <stddef.h>
 
+
 typedef struct SampleCandidates {
     size_t *positives;
     size_t positive_count;
@@ -28,9 +29,7 @@ int train_metric(
     size_t train_size,
     size_t len,
     size_t rows,
-    size_t epochs,
     size_t batch_size,
-    double learning_rate,
     unsigned int seed
 );
 

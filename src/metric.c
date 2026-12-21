@@ -5,6 +5,7 @@
 
 #include "metric.h"
 #include "features.h"
+#include "config.h"
 
 
 static double next_random(unsigned long long *state) {
@@ -273,9 +274,7 @@ int train_metric(
     size_t train_size,
     size_t len,
     size_t rows,
-    size_t epochs,
     size_t batch_size,
-    double learning_rate,
     unsigned int seed
 ) {
     unsigned long long state = seed;
@@ -320,50 +319,61 @@ int train_metric(
         return -1;
     }
 
-    for (size_t epoch = 0; epoch < epochs; epoch++) {
-        shuffle_indices(indices, train_size, &state);
+    size_t total_epoch = 0;
 
-        for (size_t start = 0; start < train_size; start += batch_size) {
-            size_t size = batch_size;
-            if (size > train_size - start) {
-                size = train_size - start;
-            }
+    for (size_t stage = 0; stage < STAGE_COUNT; stage++) {
+        double learning_rate = TRAINING_LRS[stage].learning_rate;
+        size_t epochs = TRAINING_LRS[stage].epochs;
 
-            memset(gradient, 0, rows * len * sizeof(double));
+        for (size_t epoch = 0; epoch < epochs; epoch++) {
+            shuffle_indices(indices, train_size, &state);
 
-            for (size_t i = 0; i < size; i++) {
-                size_t sample = indices[start + i];
-                size_t positive;
-                size_t negative;
-
-                if (choose_triplet(
-                        train, &candidates[sample], sample, matrix, len, rows,
-                        &state, &positive, &negative
-                    )) {
-                    free_candidates(candidates, train_size);
-                    free(indices);
-                    free(gradient);
-                    return -1;
+            for (size_t start = 0; start < train_size; start += batch_size) {
+                size_t size = batch_size;
+                if (size > train_size - start) {
+                    size = train_size - start;
                 }
 
-                if (accumulate_gradient(
-                        train, matrix, sample, positive, negative, 
-                        gradient, len, rows
-                    )) {
-                    free_candidates(candidates, train_size);
-                    free(indices);
-                    free(gradient);
-                    return -1;
+                memset(gradient, 0, rows * len * sizeof(double));
+
+                for (size_t i = 0; i < size; i++) {
+                    size_t sample = indices[start + i];
+                    size_t positive;
+                    size_t negative;
+
+                    if (choose_triplet(
+                            train, &candidates[sample], sample, matrix, len, rows,
+                            &state, &positive, &negative
+                        )) {
+                        free_candidates(candidates, train_size);
+                        free(indices);
+                        free(gradient);
+                        return -1;
+                    }
+
+                    if (accumulate_gradient(
+                            train, matrix, sample, positive, negative, 
+                            gradient, len, rows
+                        )) {
+                        free_candidates(candidates, train_size);
+                        free(indices);
+                        free(gradient);
+                        return -1;
+                    }
+                }
+
+                for (size_t i = 0; i < rows * len; i++) {
+                    matrix[i] -= learning_rate * gradient[i] / size;
                 }
             }
-
-            for (size_t i = 0; i < rows * len; i++) {
-                matrix[i] -= learning_rate * gradient[i] / size;
+            if ((epoch + 1) % 5 == 0) {
+                printf("\nКоличество эпох: %d\n", (int)(total_epoch + 1));
             }
+
+            total_epoch++;
         }
-        if ((epoch + 1) % 5 == 0) {
-            printf("\nКоличество эпох: %d\n", (int)(epoch + 1));
-        }
+
+        printf("\nПрошёл этап №%d\n", (int)(stage + 1));
     }
 
     free_candidates(candidates, train_size);

@@ -112,8 +112,7 @@ int train_model(Model *model, const double *train, const int *labels,
     }
 
     result = train_metric(train_std, labels, signer_ids, model->matrix,
-        train_size, FEATURE_COUNT, METRIC_RANK, EPOCH_COUNT,
-        BATCH_SIZE, LEARNING_RATE, RANDOM_SEED);
+        train_size, FEATURE_COUNT, METRIC_RANK, BATCH_SIZE, RANDOM_SEED);
 
     if (result != 0) {
         goto finish;
