@@ -29,7 +29,7 @@ static int chooseClass(const struct Neighbor *neighbors, size_t count) {
             }
         }
 
-        if (votes > best_votes || (votes == best_votes && label < best_class)) {
+        if (votes > best_votes) {
             best_votes = votes;
             best_class = label;
         }
